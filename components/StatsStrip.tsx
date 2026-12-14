@@ -1,12 +1,15 @@
 "use client";
 
-import { computeCertificateStatus } from "@/lib/statusUtils";
+import { computeCertificateStatus, recordNeedsReview } from "@/lib/statusUtils";
 import { CertificateRecord, ProcessedFileItem } from "@/types/certificate";
 import {
   AlertTriangle,
   CheckCircle2,
   FileCheck2,
   FileText,
+  Flag,
+  HelpCircle,
+  Infinity as InfinityIcon,
   XCircle,
 } from "lucide-react";
 
@@ -21,12 +24,16 @@ export function StatsStrip({ files, records, hydrated }: StatsStripProps) {
   let validCount = 0;
   let expiringCount = 0;
   let expiredCount = 0;
+  let noExpiryCount = 0;
+  let unknownCount = 0;
 
   for (const rec of records) {
     const status = computeCertificateStatus(rec.expiryDate);
     if (status === "Valid") validCount++;
     else if (status === "Expiring Soon") expiringCount++;
     else if (status === "Expired") expiredCount++;
+    else if (status === "No Expiry") noExpiryCount++;
+    else unknownCount++;
   }
 
   const stats = [
@@ -60,11 +67,29 @@ export function StatsStrip({ files, records, hydrated }: StatsStripProps) {
       icon: XCircle,
       tone: "text-[#991B1B] bg-[#FEE2E2]",
     },
+    {
+      label: "No expiry",
+      value: noExpiryCount,
+      icon: InfinityIcon,
+      tone: "text-[#3730A3] bg-[#E0E7FF]",
+    },
+    {
+      label: "Unknown",
+      value: unknownCount,
+      icon: HelpCircle,
+      tone: "text-[#374151] bg-[#E5E7EB]",
+    },
+    {
+      label: "Needs review",
+      value: records.filter(recordNeedsReview).length,
+      icon: Flag,
+      tone: "text-[#92400E] bg-[#FEF3C7]",
+    },
   ];
 
   return (
     <section aria-label="Extraction summary">
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
         {stats.map((item) => {
           const Icon = item.icon;
           return (

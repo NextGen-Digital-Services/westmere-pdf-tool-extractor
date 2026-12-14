@@ -38,6 +38,13 @@ async function getOcrWorker(): Promise<TesseractWorker> {
   return ocrWorkerPromise;
 }
 
+/** Starts loading OCR early so the first file that needs it does not wait. */
+export function warmUpOcr(): void {
+  getOcrWorker().catch(() => {
+    // Reported when a page actually needs OCR
+  });
+}
+
 export async function terminateOcrWorker(): Promise<void> {
   if (ocrWorkerPromise) {
     try {
@@ -132,6 +139,92 @@ function normalizeTextItems(
   return { rawText: textParts.join(" "), tokens };
 }
 
+/** Renders one page and reads it with Tesseract, returning positioned words. */
+async function recognizePage(
+  page: import("pdfjs-dist").PDFPageProxy
+): Promise<{ text: string; tokens: PageWordToken[] }> {
+  const viewport = page.getViewport({ scale: OCR_RENDER_SCALE });
+  const rawCanvas = document.createElement("canvas");
+  rawCanvas.width = Math.ceil(viewport.width);
+  rawCanvas.height = Math.ceil(viewport.height);
+  const rawCtx = rawCanvas.getContext("2d");
+  if (!rawCtx) {
+    throw new Error("Canvas 2D context is unavailable in this browser.");
+  }
+
+  rawCtx.fillStyle = "#ffffff";
+  rawCtx.fillRect(0, 0, rawCanvas.width, rawCanvas.height);
+  await page.render({ canvas: rawCanvas, canvasContext: rawCtx, viewport }).promise;
+
+  const canvas = preprocessCanvasForOcr(rawCanvas);
+  const worker = await getOcrWorker();
+  const result = await worker.recognize(canvas, undefined, { blocks: true, text: true });
+
+  const tokens: PageWordToken[] = [];
+  for (const block of result.data.blocks ?? []) {
+    for (const para of block.paragraphs) {
+      for (const line of para.lines) {
+        for (const word of line.words) {
+          const text = word.text.trim();
+          if (!text) continue;
+          const { x0, y0, x1, y1 } = word.bbox;
+          const height = Math.max(4, y1 - y0);
+          tokens.push({
+            text,
+            x: Math.max(0, Math.min(1, x0 / canvas.width)),
+            y: Math.max(0, Math.min(1, y0 / canvas.height)),
+            w: Math.max(0.004, Math.min(1, (x1 - x0) / canvas.width)),
+            h: Math.max(0.008, Math.min(1, height / canvas.height)),
+            fontSize: height / OCR_RENDER_SCALE,
+            ocrConfidence: word.confidence,
+          });
+        }
+      }
+    }
+  }
+
+  // Release canvas memory
+  rawCanvas.width = 0;
+  rawCanvas.height = 0;
+  canvas.width = 0;
+  canvas.height = 0;
+  return { text: result.data.text || "", tokens };
+}
+
+/**
+ * OCR for the parts of a text page that are drawn as graphics (stamped numbers,
+ * header images). Returns only words that do not overlap the text layer.
+ */
+export async function ocrGraphicsOnPage(
+  buffer: ArrayBuffer,
+  page: ExtractedPageContent
+): Promise<PageWordToken[]> {
+  const pdfjs = await getPdfJs();
+  const loadingTask = pdfjs.getDocument({
+    data: new Uint8Array(buffer.slice(0)),
+    useSystemFonts: true,
+  });
+  const pdfDoc = await loadingTask.promise;
+  try {
+    const { tokens } = await recognizePage(await pdfDoc.getPage(page.pageNumber));
+    return tokens
+      .filter(
+        (o) =>
+          !page.tokens.some(
+            (t) =>
+              o.x + o.w / 2 >= t.x &&
+              o.x + o.w / 2 <= t.x + t.w &&
+              o.y + o.h / 2 >= t.y - 0.003 &&
+              o.y + o.h / 2 <= t.y + t.h + 0.003
+          )
+      )
+      .map((o) => ({ ...o, ocr: true }));
+  } finally {
+    await pdfDoc.cleanup();
+    await loadingTask.destroy();
+  }
+}
+
 export async function extractPagesFromPdfBuffer(
   buffer: ArrayBuffer,
   onProgress?: (progress: PdfProcessProgress) => void
@@ -213,72 +306,17 @@ export async function extractPagesFromPdfBuffer(
         totalPages: pagesToProcess,
       });
 
-      const ocrViewport = page.getViewport({ scale: OCR_RENDER_SCALE });
-      const rawCanvas = document.createElement("canvas");
-      rawCanvas.width = Math.ceil(ocrViewport.width);
-      rawCanvas.height = Math.ceil(ocrViewport.height);
-      const rawCtx = rawCanvas.getContext("2d");
-      if (!rawCtx) {
-        throw new Error("Canvas 2D context is unavailable in this browser.");
-      }
-
-      rawCtx.fillStyle = "#ffffff";
-      rawCtx.fillRect(0, 0, rawCanvas.width, rawCanvas.height);
-
-      await page.render({
-        canvas: rawCanvas,
-        canvasContext: rawCtx,
-        viewport: ocrViewport,
-      }).promise;
-
-      const processedCanvas = preprocessCanvasForOcr(rawCanvas);
-      const worker = await getOcrWorker();
-      const ocrResult = await worker.recognize(
-        processedCanvas,
-        undefined,
-        { blocks: true, text: true }
-      );
-
-      const ocrTokens: PageWordToken[] = [];
-      const blocks = ocrResult.data.blocks ?? [];
-      for (const block of blocks) {
-        for (const para of block.paragraphs) {
-          for (const line of para.lines) {
-            for (const word of line.words) {
-              const wordText = word.text.trim();
-              if (!wordText) continue;
-              const { x0, y0, x1, y1 } = word.bbox;
-              const boxH = Math.max(4, y1 - y0);
-              ocrTokens.push({
-                text: wordText,
-                x: Math.max(0, Math.min(1, x0 / processedCanvas.width)),
-                y: Math.max(0, Math.min(1, y0 / processedCanvas.height)),
-                w: Math.max(
-                  0.004,
-                  Math.min(1, (x1 - x0) / processedCanvas.width)
-                ),
-                h: Math.max(0.008, Math.min(1, boxH / processedCanvas.height)),
-                fontSize: boxH / OCR_RENDER_SCALE,
-              });
-            }
-          }
-        }
-      }
+      const ocr = await recognizePage(page);
 
       pages.push({
         pageNumber: pageNum,
         mode: "ocr",
         width: viewport.width,
         height: viewport.height,
-        rawText: ocrResult.data.text || "",
-        tokens: ocrTokens,
+        rawText: ocr.text,
+        tokens: ocr.tokens,
       });
 
-      // Release canvas memory
-      rawCanvas.width = 0;
-      rawCanvas.height = 0;
-      processedCanvas.width = 0;
-      processedCanvas.height = 0;
       page.cleanup();
     }
 
@@ -331,6 +369,29 @@ export async function renderPdfPageToCanvas(
     };
   } finally {
     await pdfDoc.cleanup();
+    await loadingTask.destroy();
+  }
+}
+
+/**
+ * Builds a new PDF holding only pages `from` to `to` (1-based). PDF.js is used
+ * because issuers often encrypt certificates to restrict editing.
+ */
+export async function extractPageRange(
+  buffer: ArrayBuffer,
+  from: number,
+  to: number
+): Promise<Uint8Array> {
+  const pdfjs = await getPdfJs();
+  const loadingTask = pdfjs.getDocument({ data: new Uint8Array(buffer.slice(0)) });
+  const pdfDoc = await loadingTask.promise;
+  try {
+    const bytes = await pdfDoc.extractPages([
+      { document: null, includePages: [[from - 1, to - 1]] },
+    ]);
+    if (!bytes) throw new Error("Could not extract these pages.");
+    return bytes;
+  } finally {
     await loadingTask.destroy();
   }
 }

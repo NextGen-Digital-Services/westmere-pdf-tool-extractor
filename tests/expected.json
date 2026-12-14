@@ -1,0 +1,38 @@
+[
+  {
+    "file": "A.2.3. CSR.7.pdf",
+    "pages": [1, 2],
+    "certificateName": "Continuous Synopsis Record (CSR) Document",
+    "certificateNo": "SRCSR-00029570",
+    "issuedDate": "24 Jun 2026",
+    "expiryDate": "No expiry",
+    "status": "No Expiry"
+  },
+  {
+    "file": "A.3.1 Certificate of Registry.pdf",
+    "pages": [1, 2],
+    "certificateName": "Certificate of Registry",
+    "certificateNo": "SRCOR-00020818",
+    "issuedDate": "17 Jun 2026",
+    "expiryDate": "No expiry",
+    "status": "No Expiry"
+  },
+  {
+    "file": "A.3.2 Minimum Safety Manning.pdf",
+    "pages": [1, 2],
+    "certificateName": "Minimum Safe Manning Certificate",
+    "certificateNo": "CSMSM-00012269",
+    "issuedDate": "17 Jun 2026",
+    "expiryDate": "No expiry",
+    "status": "No Expiry"
+  },
+  {
+    "file": "A.4.1a International Oil Pollution Precention(IOPP).pdf",
+    "pages": [1, 8],
+    "certificateName": "International Oil Pollution Prevention Certificate",
+    "certificateNo": "26ZG072800-OPP",
+    "issuedDate": "18 Jun 2026",
+    "expiryDate": "18 Jul 2027",
+    "status": "Valid"
+  }
+]

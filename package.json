@@ -8,7 +8,11 @@
     "start": "next start",
     "lint": "eslint",
     "postinstall": "node -e \"const fs=require('fs');fs.mkdirSync('public',{recursive:true});fs.copyFileSync('node_modules/pdfjs-dist/build/pdf.worker.min.mjs','public/pdf.worker.min.mjs');\"",
-    "generate-samples": "node scripts/generate-samples.mjs"
+    "generate-samples": "node scripts/generate-samples.mjs",
+    "test:e2e": "node scripts/e2e-test.mjs",
+    "test:unit": "playwright test -c tests/playwright.config.ts",
+    "test": "npm run test:unit && npm run test:e2e",
+    "test:accuracy": "node scripts/accuracy.mjs"
   },
   "dependencies": {
     "framer-motion": "^15.0.2",

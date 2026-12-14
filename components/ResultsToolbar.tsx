@@ -24,7 +24,9 @@ const STATUS_OPTIONS: StatusFilter[] = [
   "Valid",
   "Expiring Soon",
   "Expired",
+  "No Expiry",
   "Unknown",
+  "review",
 ];
 
 export function ResultsToolbar({
@@ -64,7 +66,7 @@ export function ResultsToolbar({
           >
             {STATUS_OPTIONS.map((opt) => (
               <option key={opt} value={opt}>
-                {opt === "all" ? "All statuses" : opt}
+                {opt === "all" ? "All statuses" : opt === "review" ? "Needs review" : opt}
               </option>
             ))}
           </select>

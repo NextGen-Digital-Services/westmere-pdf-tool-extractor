@@ -1,9 +1,19 @@
 import * as XLSX from "xlsx";
-import { computeCertificateStatus } from "./statusUtils";
+import { triggerDownload } from "./download";
+import {
+  computeCertificateStatus,
+  fieldNeedsReview,
+  recordNeedsReview,
+} from "./statusUtils";
 import { CertificateRecord } from "@/types/certificate";
 
 function displayOrNotFound(val: string): string {
   return val.trim() ? val.trim() : "Not found";
+}
+
+function textValue(field: CertificateRecord["certificateName"]): string {
+  const value = displayOrNotFound(field.value);
+  return fieldNeedsReview(field) ? `${value} [Review]` : value;
 }
 
 function pageLabel(rec: CertificateRecord): string {
@@ -16,10 +26,10 @@ function pageLabel(rec: CertificateRecord): string {
 export function formatRecordAsText(rec: CertificateRecord): string {
   return [
     `Source: ${rec.fileName} (${pageLabel(rec)})`,
-    `Certificate Name: ${displayOrNotFound(rec.certificateName.value)}`,
-    `Certificate No: ${displayOrNotFound(rec.certificateNo.value)}`,
-    `Issued Date: ${displayOrNotFound(rec.issuedDate.value)}`,
-    `Expiry Date: ${displayOrNotFound(rec.expiryDate.value)}`,
+    `Certificate Name: ${textValue(rec.certificateName)}`,
+    `Certificate No: ${textValue(rec.certificateNo)}`,
+    `Issued Date: ${textValue(rec.issuedDate)}`,
+    `Expiry Date: ${textValue(rec.expiryDate)}`,
   ].join("\n");
 }
 
@@ -27,17 +37,6 @@ export function formatAllRecordsAsText(records: CertificateRecord[]): string {
   return records
     .map(formatRecordAsText)
     .join("\n----------------------------------------\n");
-}
-
-function triggerDownload(blob: Blob, filename: string): void {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 function dateStamp(): string {
@@ -60,6 +59,7 @@ export function exportAsXlsx(records: CertificateRecord[]): void {
     "Expiry Date": displayOrNotFound(rec.expiryDate.value),
     "Expiry Date (ISO)": rec.expiryDate.isoValue || "",
     Status: computeCertificateStatus(rec.expiryDate),
+    "Needs Review": recordNeedsReview(rec) ? "Yes" : "No",
   }));
 
   const worksheet = XLSX.utils.json_to_sheet(rows);
@@ -75,6 +75,7 @@ export function exportAsXlsx(records: CertificateRecord[]): void {
     { wch: 15 },
     { wch: 15 },
     { wch: 16 },
+    { wch: 14 },
   ];
   const workbook = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(workbook, worksheet, "Certificates");
@@ -100,6 +101,7 @@ export function exportAsCsv(records: CertificateRecord[]): void {
     "Expiry Date",
     "Expiry Date (ISO)",
     "Status",
+    "Needs Review",
   ];
   const lines = [headers.map(escapeCsvCell).join(",")];
 
@@ -115,6 +117,7 @@ export function exportAsCsv(records: CertificateRecord[]): void {
       displayOrNotFound(rec.expiryDate.value),
       rec.expiryDate.isoValue || "",
       computeCertificateStatus(rec.expiryDate),
+      recordNeedsReview(rec) ? "Yes" : "No",
     ];
     lines.push(row.map(escapeCsvCell).join(","));
   });
@@ -140,6 +143,7 @@ export function exportAsJson(records: CertificateRecord[]): void {
     expiryDate: displayOrNotFound(rec.expiryDate.value),
     expiryDateIso: rec.expiryDate.isoValue || null,
     status: computeCertificateStatus(rec.expiryDate),
+    needsReview: recordNeedsReview(rec),
   }));
 
   const blob = new Blob([JSON.stringify(payload, null, 2)], {

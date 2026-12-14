@@ -1,8 +1,12 @@
+import rules from "@/config/certificate-rules.json";
+
 export const MAX_FILE_SIZE_BYTES = 50 * 1024 * 1024; // 50 MB
 export const MAX_PAGES_PER_PDF = 40;
 export const MIN_NATIVE_TEXT_CHARS = 30;
-export const OCR_RENDER_SCALE = 2.0;
-export const EXPIRY_SOON_DAYS = 90;
+export const OCR_RENDER_SCALE = 3.0; // 216 dpi, needed for small printed reference codes
+/** OCR words below this Tesseract confidence (0-100) are flagged for review. */
+export const OCR_MIN_WORD_CONFIDENCE = 80;
+export const EXPIRY_SOON_DAYS = rules.expiringSoonDays;
 
 export const SAMPLE_PDF_PATHS = [
   {

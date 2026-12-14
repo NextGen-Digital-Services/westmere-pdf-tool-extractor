@@ -73,37 +73,68 @@ export async function loadSessionState(): Promise<PersistedSessionState | null> 
   }
 }
 
-export async function savePdfBuffer(
-  fileId: string,
-  buffer: ArrayBuffer
-): Promise<void> {
+export type SaveFileResult = "ok" | "full" | "failed";
+
+async function runFileStore<T>(
+  mode: IDBTransactionMode,
+  operation: (store: IDBObjectStore) => IDBRequest
+): Promise<T> {
+  const db = await openDatabase();
   try {
-    const db = await openDatabase();
-    await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(STORE_FILES, "readwrite");
-      tx.objectStore(STORE_FILES).put(buffer, fileId);
-      tx.oncomplete = () => resolve();
+    return await new Promise<T>((resolve, reject) => {
+      const tx = db.transaction(STORE_FILES, mode);
+      const req = operation(tx.objectStore(STORE_FILES));
+      tx.oncomplete = () => resolve(req.result as T);
       tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error);
     });
+  } finally {
     db.close();
+  }
+}
+
+/** Keeps the original, unchanged PDF for viewing, re-processing and download. */
+export async function savePdfBlob(fileId: string, blob: Blob): Promise<SaveFileResult> {
+  try {
+    await runFileStore("readwrite", (store) => store.put(blob, fileId));
+    return "ok";
+  } catch (err) {
+    return (err as DOMException | null)?.name === "QuotaExceededError" ? "full" : "failed";
+  }
+}
+
+export async function loadPdfBlob(fileId: string): Promise<Blob | null> {
+  try {
+    // Sessions saved by earlier versions hold an ArrayBuffer.
+    const stored = await runFileStore<Blob | ArrayBuffer | undefined>("readonly", (store) =>
+      store.get(fileId)
+    );
+    if (!stored) return null;
+    return stored instanceof Blob ? stored : new Blob([stored], { type: "application/pdf" });
   } catch {
-    // Ignore storage quota failure on huge files
+    return null;
   }
 }
 
 export async function loadPdfBuffer(fileId: string): Promise<ArrayBuffer | null> {
+  const blob = await loadPdfBlob(fileId);
+  return blob ? blob.arrayBuffer() : null;
+}
+
+export async function listStoredFileIds(): Promise<Set<string>> {
   try {
-    const db = await openDatabase();
-    const result = await new Promise<ArrayBuffer | null>((resolve, reject) => {
-      const tx = db.transaction(STORE_FILES, "readonly");
-      const req = tx.objectStore(STORE_FILES).get(fileId);
-      req.onsuccess = () => resolve((req.result as ArrayBuffer) ?? null);
-      req.onerror = () => reject(req.error);
-    });
-    db.close();
-    return result;
+    const keys = await runFileStore<IDBValidKey[]>("readonly", (store) => store.getAllKeys());
+    return new Set(keys.map(String));
   } catch {
-    return null;
+    return new Set();
+  }
+}
+
+export async function deletePdf(fileId: string): Promise<void> {
+  try {
+    await runFileStore("readwrite", (store) => store.delete(fileId));
+  } catch {
+    // Nothing to clean up if storage is unavailable
   }
 }
 

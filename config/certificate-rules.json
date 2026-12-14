@@ -1,0 +1,104 @@
+{
+  "expiringSoonDays": 90,
+  "dates": {
+    "dayFirst": true,
+    "formats": ["Y-M-D", "D-M-Y", "D MONTH Y", "MONTH D Y", "Y MONTH D"],
+    "months": [
+      ["january", "jan"], ["february", "feb"], ["march", "mar"], ["april", "apr"],
+      ["may"], ["june", "jun"], ["july", "jul"], ["august", "aug"],
+      ["september", "sept", "sep"], ["october", "oct"], ["november", "nov"], ["december", "dec"]
+    ]
+  },
+  "titles": [
+    { "name": "Provisional Certificate of Registry", "aliases": ["provisional certificate of registry"] },
+    { "name": "Certificate of Registry", "aliases": ["certificate of registry"], "noExpiryByDefault": true },
+    { "name": "Minimum Safe Manning Certificate", "aliases": ["minimum safe manning certificate", "minimum safe manning document"], "noExpiryByDefault": true },
+    { "name": "Continuous Synopsis Record (CSR) Document", "aliases": ["continuous synopsis record csr document", "continuous synopsis record document", "continuous synopsis record"], "noExpiryByDefault": true },
+    { "name": "International Oil Pollution Prevention Certificate", "aliases": ["international oil pollution prevention certificate"] },
+    { "name": "International Air Pollution Prevention Certificate", "aliases": ["international air pollution prevention certificate"] },
+    { "name": "International Sewage Pollution Prevention Certificate", "aliases": ["international sewage pollution prevention certificate"] },
+    { "name": "International Energy Efficiency Certificate", "aliases": ["international energy efficiency certificate"] },
+    { "name": "International Anti-Fouling System Certificate", "aliases": ["international anti fouling system certificate"] },
+    { "name": "International Ballast Water Management Certificate", "aliases": ["international ballast water management certificate"] },
+    { "name": "International Load Line Certificate", "aliases": ["international load line certificate", "load line certificate"] },
+    { "name": "International Tonnage Certificate (1969)", "aliases": ["international tonnage certificate 1969", "international tonnage certificate"], "noExpiryByDefault": true },
+    { "name": "International Ship Security Certificate (ISSC)", "aliases": ["international ship security certificate"] },
+    { "name": "Safety Management Certificate (SMC)", "aliases": ["safety management certificate"] },
+    { "name": "Document of Compliance (DOC)", "aliases": ["document of compliance"] },
+    { "name": "Maritime Labour Certificate (MLC)", "aliases": ["maritime labour certificate"] },
+    { "name": "Cargo Ship Safety Construction Certificate (CSC)", "aliases": ["cargo ship safety construction certificate"] },
+    { "name": "Cargo Ship Safety Equipment Certificate (CSE)", "aliases": ["cargo ship safety equipment certificate"] },
+    { "name": "Cargo Ship Safety Radio Certificate (CSR)", "aliases": ["cargo ship safety radio certificate"] }
+  ],
+  "attachmentHeadings": [
+    "^form [ab]$",
+    "^supplement to\\b",
+    "^record of construction\\b",
+    "^record of equipment\\b",
+    "^record of approved\\b"
+  ],
+  "endorsementHeadings": [
+    "^endorsement\\b",
+    "^annual (?:and|/) intermediate survey"
+  ],
+  "certificateNumberLabels": [
+    "certificate\\s*(?:number\\b|no\\b\\.?|#|id\\b)",
+    "cert\\.?\\s*(?:number\\b|no\\b\\.?|#|id\\b)",
+    "report\\s*(?:number\\b|no\\b\\.?|#)",
+    "document\\s*(?:number\\b|no\\b\\.?|#)",
+    "serial\\s*(?:number\\b|no\\b\\.?|#)",
+    "reference\\s*(?:number\\b|no\\b\\.?|#)",
+    "\\bref\\.?\\s*no\\b\\.?",
+    "\\bUTN\\b",
+    "unique\\s*tracking\\s*(?:number\\b|no\\b\\.?)",
+    "credential\\s*(?:id\\b|number\\b|no\\b\\.?)",
+    "licen[cs]e\\s*(?:number\\b|no\\b\\.?|#)",
+    "(?:permit|attestation)\\s*(?:number\\b|no\\b\\.?|#)"
+  ],
+  "forbiddenNumberContexts": "(?:imo|official|registration|reg\\.?|supplement|form|call\\s*sign|company|owner|identification|distinctive|port|page|tel|fax|phone|box|plot)\\s*$",
+  "electronicReferencePattern": "^[A-Z]{4,6}-\\d{8}$",
+  "vesselIdLabels": ["official\\s*(?:number|no\\.?)", "distinctive\\s*number\\s*or\\s*letters"],
+  "issueDateLabels": [
+    "date\\s*of\\s*issue",
+    "issue\\s*date",
+    "issued\\s*date",
+    "date\\s*issued",
+    "issued\\s*on",
+    "issued\\s*at\\b.{0,60}?\\bon(?:\\s+the)?\\b",
+    "date\\s*of\\s*certification",
+    "certified\\s*on",
+    "awarded\\s*on",
+    "valid\\s*from",
+    "effective\\s*date",
+    "\\bissued\\s*:?(?=\\s*\\d)"
+  ],
+  "fallbackIssueDateLabels": [
+    "completion\\s*date\\s*of\\s*the\\s*survey",
+    "date\\s*of\\s*survey\\s*completion",
+    "survey\\s*completion\\s*date",
+    "completion\\s*date"
+  ],
+  "expiryDateLabels": [
+    "date\\s*of\\s*expir(?:y|ation)",
+    "expir(?:y|ation)\\s*date",
+    "valid\\s*(?:until|till|to\\b|up\\s*to|upto|through|thru)",
+    "expir(?:es|y)\\s*on",
+    "renewal\\s*date",
+    "\\b(?:expires|expiry|expiration|validity)\\b"
+  ],
+  "noExpiryPhrases": "until\\s*further\\s*notice|does\\s*not\\s*expire|no\\s*expiry|unlimited\\s*validity|valid\\s*indefinitely|permanent\\s*validity|expiry\\s*date\\s*:?\\s*(?:n\\s*/\\s*a|nil|none|permanent|unlimited)",
+  "rejectedNameLines": [
+    "^form\\b",
+    "^(?:the )?(?:government of|republic of)\\b",
+    "^(?:hong kong|china|singapore|panama|liberia|marshall islands|india|malta|bahamas|cyprus|japan)(?:[ ,]+china)?$",
+    "is valid until",
+    "this certificate",
+    "this is to",
+    "hereby",
+    "certif(?:y|ies) that",
+    "^(?:issued|awarded|presented|granted)\\b",
+    "^page\\b",
+    "^(?:www\\.|http|tel\\b|fax\\b|email\\b)",
+    "^(?:certificate no|date of|expir)"
+  ]
+}

@@ -150,6 +150,8 @@ export function SourceViewer({
             record={record}
             activeField={activeField}
             mobileVisible={mobileTab === "data"}
+            debug={new URLSearchParams(window.location.search).has("debug")}
+            pageText={fileItem?.debugPageText?.[pageNumber]}
             onSelectField={jumpToField}
             onEditField={onEditField}
           />

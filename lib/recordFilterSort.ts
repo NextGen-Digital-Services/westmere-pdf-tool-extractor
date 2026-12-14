@@ -1,4 +1,4 @@
-import { computeCertificateStatus } from "./statusUtils";
+import { computeCertificateStatus, recordNeedsReview } from "./statusUtils";
 import {
   CertificateRecord,
   SortColumn,
@@ -16,7 +16,11 @@ export function filterAndSortRecords(
   const q = searchQuery.trim().toLowerCase();
   const filtered = records.filter((rec) => {
     const status = computeCertificateStatus(rec.expiryDate);
-    if (statusFilter !== "all" && status !== statusFilter) return false;
+    if (statusFilter === "review") {
+      if (!recordNeedsReview(rec)) return false;
+    } else if (statusFilter !== "all" && status !== statusFilter) {
+      return false;
+    }
     if (!q) return true;
     return (
       rec.fileName.toLowerCase().includes(q) ||

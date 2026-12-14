@@ -33,6 +33,10 @@ interface ResultsSectionProps {
     newValue: string
   ) => void;
   onDeleteRecord: (recordId: string) => void;
+  unavailableFileIds: Set<string>;
+  onDownloadSource: (record: CertificateRecord) => void;
+  splittableFileIds: Set<string>;
+  onDownloadPages: (record: CertificateRecord) => void;
   onSelectRecord: (record: CertificateRecord) => void;
   onRequestClearAll: () => void;
 }
@@ -55,6 +59,10 @@ export function ResultsSection({
   onDeleteRecord,
   onSelectRecord,
   onRequestClearAll,
+  unavailableFileIds,
+  onDownloadSource,
+  splittableFileIds,
+  onDownloadPages,
 }: ResultsSectionProps) {
   if (!hydrated) {
     return (
@@ -126,6 +134,10 @@ export function ResultsSection({
           onSort={onSort}
           onEditField={onEditField}
           onDeleteRecord={onDeleteRecord}
+          unavailableFileIds={unavailableFileIds}
+          onDownloadSource={onDownloadSource}
+          splittableFileIds={splittableFileIds}
+          onDownloadPages={onDownloadPages}
           onSelectRecord={onSelectRecord}
         />
       ) : (

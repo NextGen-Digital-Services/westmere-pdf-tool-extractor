@@ -1,8 +1,10 @@
 "use client";
 
 import { ProcessedFileItem } from "@/types/certificate";
+import { DownloadSourceButton } from "./DownloadSourceButton";
 import {
   AlertCircle,
+  Archive,
   CheckCircle2,
   Clock,
   FileWarning,
@@ -13,6 +15,8 @@ import {
 interface FileQueueListProps {
   files: ProcessedFileItem[];
   onReprocess: (fileId: string) => void;
+  onDownload: (file: ProcessedFileItem) => void;
+  onDownloadAll: () => void;
 }
 
 function formatBytes(bytes: number): string {
@@ -44,13 +48,28 @@ function statusDescription(file: ProcessedFileItem): string {
   }
 }
 
-export function FileQueueList({ files, onReprocess }: FileQueueListProps) {
+export function FileQueueList({
+  files,
+  onReprocess,
+  onDownload,
+  onDownloadAll,
+}: FileQueueListProps) {
   if (files.length === 0) return null;
 
   return (
     <div className="mt-4 space-y-2" aria-label="Uploaded files queue">
       <div className="flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-[#5A6472]">
         <span>Processing Queue ({files.length})</span>
+        {files.filter((f) => f.fileStored !== false).length > 1 && (
+          <button
+            type="button"
+            onClick={onDownloadAll}
+            className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-[#DDD6C7] bg-white px-3 py-1.5 text-xs font-medium normal-case text-[#0B1F3A] hover:border-[#C9A24B]"
+          >
+            <Archive className="h-3.5 w-3.5" />
+            <span>Download all (ZIP)</span>
+          </button>
+        )}
       </div>
       <ul className="divide-y divide-[#EBE5D8] rounded-xl border border-[#DDD6C7] bg-white">
         {files.map((file) => {
@@ -88,6 +107,13 @@ export function FileQueueList({ files, onReprocess }: FileQueueListProps) {
                     </p>
                   </div>
                 </div>
+
+                <DownloadSourceButton
+                  fileName={file.fileName}
+                  available={file.fileStored !== false}
+                  onDownload={() => onDownload(file)}
+                  className="min-h-9 min-w-9 border border-[#DDD6C7]"
+                />
 
                 {(file.status === "done" || file.status === "failed") && (
                   <button

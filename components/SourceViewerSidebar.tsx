@@ -18,6 +18,9 @@ interface SourceViewerSidebarProps {
   record: CertificateRecord;
   activeField: CertificateFieldKey | null;
   mobileVisible: boolean;
+  /** Developer debug view (?debug=1): the rule behind each value and the page text. */
+  pageText?: string;
+  debug: boolean;
   onSelectField: (key: CertificateFieldKey) => void;
   onEditField: (
     recordId: string,
@@ -30,6 +33,8 @@ export function SourceViewerSidebar({
   record,
   activeField,
   mobileVisible,
+  pageText,
+  debug,
   onSelectField,
   onEditField,
 }: SourceViewerSidebarProps) {
@@ -91,10 +96,26 @@ export function SourceViewerSidebar({
                 label={FIELD_LABELS[key]}
                 onSave={(v) => onEditField(record.id, key, v)}
               />
+              {debug && (
+                <p className="mt-1 font-mono text-[11px] text-[#5A6472]">
+                  Rule: {field.rule ?? "not recorded"}
+                </p>
+              )}
             </div>
           );
         })}
       </div>
+
+      {debug && (
+        <div className="mt-4 rounded-xl border border-dashed border-[#DDD6C7] bg-white p-3">
+          <p className="text-xs font-semibold text-[#0B1F3A]">
+            Debug: page text{record.vesselId ? ` \u00b7 vesselId ${record.vesselId}` : ""}
+          </p>
+          <pre className="mt-1 max-h-64 overflow-auto whitespace-pre-wrap text-[11px] text-[#5A6472]">
+            {pageText || "No text stored"}
+          </pre>
+        </div>
+      )}
     </aside>
   );
 }

@@ -14,6 +14,8 @@ interface UploadZoneProps {
   onFilesSelected: (files: File[]) => void;
   onLoadSamples: () => void;
   onReprocessFile: (fileId: string) => void;
+  onDownloadFile: (file: ProcessedFileItem) => void;
+  onDownloadAll: () => void;
 }
 
 export function UploadZone({
@@ -24,6 +26,8 @@ export function UploadZone({
   onFilesSelected,
   onLoadSamples,
   onReprocessFile,
+  onDownloadFile,
+  onDownloadAll,
 }: UploadZoneProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [isDragging, setIsDragging] = useState(false);
@@ -126,7 +130,12 @@ export function UploadZone({
         </div>
       )}
 
-      <FileQueueList files={files} onReprocess={onReprocessFile} />
+      <FileQueueList
+        files={files}
+        onReprocess={onReprocessFile}
+        onDownload={onDownloadFile}
+        onDownloadAll={onDownloadAll}
+      />
     </section>
   );
 }

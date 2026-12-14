@@ -8,6 +8,8 @@ import {
   SortColumn,
   SortDirection,
 } from "@/types/certificate";
+import { DownloadPagesButton } from "./DownloadPagesButton";
+import { DownloadSourceButton } from "./DownloadSourceButton";
 import { EditableCell } from "./EditableCell";
 import { ResultsMobileCards } from "./ResultsMobileCards";
 import { StatusBadge } from "./StatusBadge";
@@ -23,6 +25,10 @@ interface ResultsTableProps {
     newValue: string
   ) => void;
   onDeleteRecord: (recordId: string) => void;
+  unavailableFileIds: Set<string>;
+  onDownloadSource: (record: CertificateRecord) => void;
+  splittableFileIds: Set<string>;
+  onDownloadPages: (record: CertificateRecord) => void;
   onSelectRecord: (record: CertificateRecord) => void;
 }
 
@@ -44,6 +50,10 @@ export function ResultsTable({
   onEditField,
   onDeleteRecord,
   onSelectRecord,
+  unavailableFileIds,
+  onDownloadSource,
+  splittableFileIds,
+  onDownloadPages,
 }: ResultsTableProps) {
   return (
     <>
@@ -102,6 +112,14 @@ export function ResultsTable({
                       >
                         <Eye className="h-4 w-4" />
                       </button>
+                      <DownloadSourceButton
+                        fileName={rec.fileName}
+                        available={!unavailableFileIds.has(rec.fileId)}
+                        onDownload={() => onDownloadSource(rec)}
+                      />
+                      {splittableFileIds.has(rec.fileId) && !unavailableFileIds.has(rec.fileId) && (
+                        <DownloadPagesButton record={rec} onDownload={() => onDownloadPages(rec)} />
+                      )}
                       <button
                         type="button"
                         onClick={(e) => { e.stopPropagation(); onDeleteRecord(rec.id); }}
@@ -120,7 +138,7 @@ export function ResultsTable({
         </table>
       </div>
 
-      <ResultsMobileCards records={records} onEditField={onEditField} onDeleteRecord={onDeleteRecord} onSelectRecord={onSelectRecord} />
+      <ResultsMobileCards splittableFileIds={splittableFileIds} onDownloadPages={onDownloadPages} unavailableFileIds={unavailableFileIds} onDownloadSource={onDownloadSource} records={records} onEditField={onEditField} onDeleteRecord={onDeleteRecord} onSelectRecord={onSelectRecord} />
     </>
   );
 }

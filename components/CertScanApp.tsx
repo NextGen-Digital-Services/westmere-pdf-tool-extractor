@@ -30,6 +30,9 @@ export function CertScanApp() {
     reprocessFile,
     updateRecordField,
     deleteRecord,
+    downloadSource,
+    downloadAll,
+    downloadPages,
     clearAll,
   } = useCertProcessor();
 
@@ -40,6 +43,30 @@ export function CertScanApp() {
   const [sortDirection, setSortDirection] = useState<SortDirection>("asc");
   const [selectedRecordId, setSelectedRecordId] = useState<string | null>(null);
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
+  const [reprocessId, setReprocessId] = useState<string | null>(null);
+
+  const unavailableFileIds = useMemo(
+    () => new Set(files.filter((f) => f.fileStored === false).map((f) => f.id)),
+    [files]
+  );
+
+  // Splitting only makes sense when one file produced several certificates.
+  const splittableFileIds = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const r of records) counts.set(r.fileId, (counts.get(r.fileId) ?? 0) + 1);
+    return new Set([...counts].filter(([, n]) => n > 1).map(([id]) => id));
+  }, [records]);
+
+  // Re-processing replaces the rows, so ask first if any value was edited.
+  const handleReprocess = (fileId: string) => {
+    const hasEdits = records.some(
+      (r) =>
+        r.fileId === fileId &&
+        [r.certificateName, r.certificateNo, r.issuedDate, r.expiryDate].some((f) => f.edited)
+    );
+    if (hasEdits) setReprocessId(fileId);
+    else void reprocessFile(fileId);
+  };
 
   const handleSort = (col: SortColumn) => {
     if (sortColumn === col) {
@@ -87,7 +114,9 @@ export function CertScanApp() {
         onDismissNotice={() => setUploadNotice(null)}
         onFilesSelected={enqueueFiles}
         onLoadSamples={loadSamplePdfs}
-        onReprocessFile={reprocessFile}
+        onReprocessFile={handleReprocess}
+        onDownloadFile={(file) => void downloadSource(file.id, file.fileName)}
+        onDownloadAll={() => void downloadAll()}
       />
 
       <ResultsSection
@@ -106,6 +135,10 @@ export function CertScanApp() {
         onSort={handleSort}
         onEditField={updateRecordField}
         onDeleteRecord={deleteRecord}
+        unavailableFileIds={unavailableFileIds}
+        onDownloadSource={(rec) => void downloadSource(rec.fileId, rec.fileName)}
+        splittableFileIds={splittableFileIds}
+        onDownloadPages={(rec) => void downloadPages(rec)}
         onSelectRecord={(rec) => setSelectedRecordId(rec.id)}
         onRequestClearAll={() => setConfirmClearOpen(true)}
       />
@@ -134,6 +167,18 @@ export function CertScanApp() {
           setConfirmClearOpen(false);
           setSelectedRecordId(null);
           void clearAll();
+        }}
+      />
+      <ConfirmDialog
+        open={reprocessId !== null}
+        title="Overwrite edited values?"
+        description="You have edited values for this file. Re-processing will replace them with freshly extracted values."
+        confirmLabel="Re-process"
+        onCancel={() => setReprocessId(null)}
+        onConfirm={() => {
+          const id = reprocessId;
+          setReprocessId(null);
+          if (id) void reprocessFile(id);
         }}
       />
     </main>

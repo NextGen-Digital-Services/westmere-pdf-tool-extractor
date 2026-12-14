@@ -3,6 +3,8 @@
 import { Eye, Trash2 } from "lucide-react";
 import { computeCertificateStatus } from "@/lib/statusUtils";
 import { CertificateFieldKey, CertificateRecord } from "@/types/certificate";
+import { DownloadPagesButton } from "./DownloadPagesButton";
+import { DownloadSourceButton } from "./DownloadSourceButton";
 import { EditableCell } from "./EditableCell";
 import { StatusBadge } from "./StatusBadge";
 
@@ -14,6 +16,10 @@ interface ResultsMobileCardsProps {
     newValue: string
   ) => void;
   onDeleteRecord: (recordId: string) => void;
+  unavailableFileIds: Set<string>;
+  onDownloadSource: (record: CertificateRecord) => void;
+  splittableFileIds: Set<string>;
+  onDownloadPages: (record: CertificateRecord) => void;
   onSelectRecord: (record: CertificateRecord) => void;
 }
 
@@ -28,6 +34,10 @@ export function ResultsMobileCards({
   onEditField,
   onDeleteRecord,
   onSelectRecord,
+  unavailableFileIds,
+  onDownloadSource,
+  splittableFileIds,
+  onDownloadPages,
 }: ResultsMobileCardsProps) {
   return (
     <div className="space-y-3 md:hidden">
@@ -108,6 +118,19 @@ export function ResultsMobileCards({
                 <Eye className="h-3.5 w-3.5 text-[#C9A24B]" />
                 <span>Inspect PDF</span>
               </button>
+              <DownloadSourceButton
+                fileName={rec.fileName}
+                available={!unavailableFileIds.has(rec.fileId)}
+                onDownload={() => onDownloadSource(rec)}
+                className="min-h-9 min-w-9"
+              />
+              {splittableFileIds.has(rec.fileId) && !unavailableFileIds.has(rec.fileId) && (
+                <DownloadPagesButton
+                  record={rec}
+                  onDownload={() => onDownloadPages(rec)}
+                  className="min-h-9 min-w-9"
+                />
+              )}
               <button
                 type="button"
                 onClick={(e) => {

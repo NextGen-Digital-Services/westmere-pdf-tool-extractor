@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { AlertTriangle, Pencil } from "lucide-react";
+import { fieldNeedsReview } from "@/lib/statusUtils";
 import { ExtractedField } from "@/types/certificate";
 
 interface EditableCellProps {
@@ -50,7 +51,7 @@ export function EditableCell({ field, label, onSave }: EditableCellProps) {
   }
 
   const isEmpty = !field.value.trim();
-  const isLowConfidence = !isEmpty && !field.edited && field.confidence === "Low";
+  const needsReview = fieldNeedsReview(field);
 
   return (
     <button
@@ -69,6 +70,12 @@ export function EditableCell({ field, label, onSave }: EditableCellProps) {
         {isEmpty ? "Not found" : field.value}
       </span>
 
+      {field.note && !field.edited && (
+        <span className="shrink-0 text-[10px] text-[#8A94A3]" title={field.rule}>
+          ({field.note})
+        </span>
+      )}
+
       {field.edited && (
         <span
           className="inline-flex shrink-0 items-center rounded bg-[#EEF2F7] px-1.5 py-0.5 text-[10px] font-semibold text-[#0B1F3A]"
@@ -78,10 +85,10 @@ export function EditableCell({ field, label, onSave }: EditableCellProps) {
         </span>
       )}
 
-      {isLowConfidence && (
+      {needsReview && (
         <span
           className="inline-flex shrink-0 items-center gap-0.5 rounded bg-[#FEF3C7] px-1.5 py-0.5 text-[10px] font-semibold text-[#92400E]"
-          title="Low confidence — click to review"
+          title="Missing or low confidence — click to review"
         >
           <AlertTriangle className="h-2.5 w-2.5" />
           Review

@@ -1,50 +1,19 @@
+import rules from "@/config/certificate-rules.json";
+
 export interface ParsedDate {
   display: string; // DD MMM YYYY
   iso: string; // YYYY-MM-DD
   wasCleaned: boolean;
 }
 
-const MONTHS_SHORT = [
-  "Jan",
-  "Feb",
-  "Mar",
-  "Apr",
-  "May",
-  "Jun",
-  "Jul",
-  "Aug",
-  "Sep",
-  "Oct",
-  "Nov",
-  "Dec",
-] as const;
+const MONTHS_SHORT = rules.dates.months.map((names) => {
+  const short = names.find((n) => n.length === 3) ?? names[0].slice(0, 3);
+  return short[0].toUpperCase() + short.slice(1);
+});
 
-const MONTH_MAP: Record<string, number> = {
-  jan: 1,
-  january: 1,
-  feb: 2,
-  february: 2,
-  mar: 3,
-  march: 3,
-  apr: 4,
-  april: 4,
-  may: 5,
-  jun: 6,
-  june: 6,
-  jul: 7,
-  july: 7,
-  aug: 8,
-  august: 8,
-  sep: 9,
-  sept: 9,
-  september: 9,
-  oct: 10,
-  october: 10,
-  nov: 11,
-  november: 11,
-  dec: 12,
-  december: 12,
-};
+const MONTH_MAP: Record<string, number> = Object.fromEntries(
+  rules.dates.months.flatMap((names, i) => names.map((name) => [name, i + 1]))
+);
 
 function cleanNumericToken(token: string): { value: string; changed: boolean } {
   const cleaned = token
@@ -99,107 +68,79 @@ function formatParsed(year: number, month: number, day: number, wasCleaned: bool
   };
 }
 
+type Part = "D" | "M" | "Y" | "MONTH";
+
+// Characters OCR commonly returns in place of digits.
+const DIGIT = "[0-9OoIl|Ss]";
+const PART_PATTERN: Record<Part, string> = {
+  D: `${DIGIT}{1,2}`,
+  M: `${DIGIT}{1,2}`,
+  Y: `(?:${DIGIT}{4}|${DIGIT}{2})`,
+  MONTH: `(?:${Object.keys(MONTH_MAP)
+    .sort((a, b) => b.length - a.length)
+    .map((name) => name.replace(/o/g, "[o0]").replace(/l/g, "[l1]").replace(/^s/, "[s5]"))
+    .join("|")})`,
+};
+
+/** Each configured format, e.g. "D MONTH Y", becomes one pattern. */
+const FORMATS = rules.dates.formats.map((format) => {
+  const parts = format.split(/[\s-]+/) as Part[];
+  const separator = parts.includes("MONTH") ? "[\\s,./-]+" : "[-/.]";
+  // A leading year in an all-numeric date must have four digits.
+  const patterns = parts.map((part, i) =>
+    part === "Y" && i === 0 ? `${DIGIT}{4}` : PART_PATTERN[part]
+  );
+  return { parts, source: patterns.map((p) => `(${p})`).join(separator) };
+});
+
+const ANCHORED = FORMATS.map((f) => ({ ...f, regex: new RegExp(`^${f.source}$`, "i") }));
+const DATE_CANDIDATE_REGEX = new RegExp(
+  `\\b(?:${FORMATS.map((f) => f.source.replace(/\((?!\?)/g, "(?:")).join("|")})\\b`,
+  "gi"
+);
+
 /**
- * Parses a date string from multiple international, ISO, and text-month formats.
- * Assumes DD/MM (Indian/UAE convention) when ambiguous, unless second part > 12.
+ * Parses a date in any format listed in the rules file. Ambiguous numeric
+ * dates are read day first unless the second number cannot be a month.
  */
 export function parseFlexibleDate(raw: string): ParsedDate | null {
   if (!raw) return null;
   const trimmed = raw
     .trim()
-    .replace(/(\d)(st|nd|rd|th)\b/gi, "$1")
+    .replace(/(\d)\s?(st|nd|rd|th)\b/gi, "$1")
     .replace(/\s+/g, " ");
 
-  // 1. ISO: YYYY-MM-DD, YYYY/MM/DD, YYYY.MM.DD
-  const isoMatch = trimmed.match(/^([0-9OoIl|Ss]{4})[-/.]([0-9OoIl|Ss]{1,2})[-/.]([0-9OoIl|Ss]{1,2})$/);
-  if (isoMatch) {
-    const y = cleanNumericToken(isoMatch[1]);
-    const m = cleanNumericToken(isoMatch[2]);
-    const d = cleanNumericToken(isoMatch[3]);
-    const year = Number(y.value);
-    const month = Number(m.value);
-    const day = Number(d.value);
-    if (!Number.isNaN(year) && !Number.isNaN(month) && !Number.isNaN(day)) {
-      return formatParsed(year, month, day, y.changed || m.changed || d.changed);
-    }
-  }
+  for (const { parts, regex } of ANCHORED) {
+    const match = trimmed.match(regex);
+    if (!match) continue;
 
-  // 2. Numeric D/M/Y or M/D/Y with /, -, .
-  const numMatch = trimmed.match(
-    /^([0-9OoIl|Ss]{1,2})[-/.]([0-9OoIl|Ss]{1,2})[-/.]([0-9OoIl|Ss]{2,4})$/
-  );
-  if (numMatch) {
-    const p1 = cleanNumericToken(numMatch[1]);
-    const p2 = cleanNumericToken(numMatch[2]);
-    const p3 = cleanNumericToken(numMatch[3]);
-    const a = Number(p1.value);
-    const b = Number(p2.value);
-    const yRaw = Number(p3.value);
-    if (!Number.isNaN(a) && !Number.isNaN(b) && !Number.isNaN(yRaw)) {
-      const year = expandTwoDigitYear(yRaw);
-      const changed = p1.changed || p2.changed || p3.changed;
-      // Assume DD/MM unless second part > 12 (then MM/DD)
-      let day = a;
-      let month = b;
-      if (b > 12 && a <= 12) {
-        month = a;
-        day = b;
+    let day = NaN;
+    let month = NaN;
+    let year = NaN;
+    let cleaned = false;
+    parts.forEach((part, i) => {
+      const token = match[i + 1];
+      if (part === "MONTH") {
+        const result = cleanMonthToken(token);
+        month = result.month ?? NaN;
+        cleaned ||= result.changed;
+        return;
       }
-      return formatParsed(year, month, day, changed);
-    }
-  }
+      const result = cleanNumericToken(token);
+      cleaned ||= result.changed;
+      if (part === "D") day = Number(result.value);
+      else if (part === "M") month = Number(result.value);
+      else year = expandTwoDigitYear(Number(result.value));
+    });
 
-  // 3. Day Month Year: "12 March 2024", "12-Mar-24", "12 Mar, 2024"
-  const dmyText = trimmed.match(
-    /^([0-9OoIl|Ss]{1,2})[\s,/-]+([A-Za-z0-9]{3,10})[\s,/-]+([0-9OoIl|Ss]{2,4})$/
-  );
-  if (dmyText) {
-    const d = cleanNumericToken(dmyText[1]);
-    const m = cleanMonthToken(dmyText[2]);
-    const y = cleanNumericToken(dmyText[3]);
-    if (m.month !== null) {
-      const day = Number(d.value);
-      const year = expandTwoDigitYear(Number(y.value));
-      if (!Number.isNaN(day) && !Number.isNaN(year)) {
-        return formatParsed(year, m.month, day, d.changed || m.changed || y.changed);
-      }
+    const numericDayMonth = !parts.includes("MONTH") && parts[0] !== "Y";
+    if (numericDayMonth) {
+      if (!rules.dates.dayFirst) [day, month] = [month, day];
+      if (month > 12 && day <= 12) [day, month] = [month, day];
     }
+    if ([day, month, year].some(Number.isNaN)) continue;
+    return formatParsed(year, month, day, cleaned);
   }
-
-  // 4. Month Day Year: "March 12, 2024", "Mar 12 2024"
-  const mdyText = trimmed.match(
-    /^([A-Za-z0-9]{3,10})[\s,/-]+([0-9OoIl|Ss]{1,2})[\s,/-]+([0-9OoIl|Ss]{2,4})$/
-  );
-  if (mdyText) {
-    const m = cleanMonthToken(mdyText[1]);
-    const d = cleanNumericToken(mdyText[2]);
-    const y = cleanNumericToken(mdyText[3]);
-    if (m.month !== null) {
-      const day = Number(d.value);
-      const year = expandTwoDigitYear(Number(y.value));
-      if (!Number.isNaN(day) && !Number.isNaN(year)) {
-        return formatParsed(year, m.month, day, m.changed || d.changed || y.changed);
-      }
-    }
-  }
-
-  // 5. Year Month Day: "2024 Mar 12"
-  const ymdText = trimmed.match(
-    /^([0-9OoIl|Ss]{4})[\s,/-]+([A-Za-z0-9]{3,10})[\s,/-]+([0-9OoIl|Ss]{1,2})$/
-  );
-  if (ymdText) {
-    const y = cleanNumericToken(ymdText[1]);
-    const m = cleanMonthToken(ymdText[2]);
-    const d = cleanNumericToken(ymdText[3]);
-    if (m.month !== null) {
-      const year = Number(y.value);
-      const day = Number(d.value);
-      if (!Number.isNaN(year) && !Number.isNaN(day)) {
-        return formatParsed(year, m.month, day, y.changed || m.changed || d.changed);
-      }
-    }
-  }
-
   return null;
 }
 
@@ -210,21 +151,19 @@ export interface DateMatchInText {
   endIndex: number;
 }
 
-const DATE_CANDIDATE_REGEX =
-  /\b(?:[0-9OoIl|Ss]{4}[-/.][0-9OoIl|Ss]{1,2}[-/.][0-9OoIl|Ss]{1,2}|[0-9OoIl|Ss]{1,2}[-/.][0-9OoIl|Ss]{1,2}[-/.][0-9OoIl|Ss]{2,4}|[0-9OoIl|Ss]{1,2}(?:st|nd|rd|th)?[\s,/-]+(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?|0ct|5ep|Ju1)[\s,/-]+[0-9OoIl|Ss]{2,4}|(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?|0ct|5ep|Ju1)[\s,/-]+[0-9OoIl|Ss]{1,2}(?:st|nd|rd|th)?[\s,/-]+[0-9OoIl|Ss]{2,4})\b/gi;
-
 /**
  * Finds all valid date expressions inside a line of text.
  */
 export function findDatesInText(text: string): DateMatchInText[] {
   const results: DateMatchInText[] = [];
+  const prepared = text.replace(/(\d)(st|nd|rd|th)\b/gi, "$1  ");
   DATE_CANDIDATE_REGEX.lastIndex = 0;
   let match: RegExpExecArray | null;
-  while ((match = DATE_CANDIDATE_REGEX.exec(text)) !== null) {
+  while ((match = DATE_CANDIDATE_REGEX.exec(prepared)) !== null) {
     const parsed = parseFlexibleDate(match[0]);
     if (parsed) {
       results.push({
-        raw: match[0],
+        raw: text.slice(match.index, match.index + match[0].length),
         parsed,
         startIndex: match.index,
         endIndex: match.index + match[0].length,

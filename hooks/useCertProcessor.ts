@@ -2,14 +2,22 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { MAX_FILE_SIZE_BYTES, SAMPLE_PDF_PATHS } from "@/lib/constants";
-import { extractCertificatesFromPages } from "@/lib/fieldExtractor";
-import { extractPagesFromPdfBuffer } from "@/lib/pdfProcessor";
+import {
+  downloadAllAsZip,
+  downloadPageRange,
+  downloadSourcePdf,
+  FILE_UNAVAILABLE_MESSAGE,
+} from "@/lib/download";
+import { warmUpOcr } from "@/lib/pdfProcessor";
+import { processPdf } from "@/lib/pipeline";
 import { normalizeEditedDateField } from "@/lib/statusUtils";
 import {
   clearAllSessionData,
+  deletePdf,
+  listStoredFileIds,
   loadPdfBuffer,
   loadSessionState,
-  savePdfBuffer,
+  savePdfBlob,
   saveSessionState,
 } from "@/lib/storage";
 import {
@@ -39,27 +47,30 @@ export function useCertProcessor() {
   const queueRef = useRef<QueuedJob[]>([]);
   const processingRef = useRef(false);
   const filesRef = useRef<ProcessedFileItem[]>([]);
+  const recordsRef = useRef<CertificateRecord[]>([]);
 
   useEffect(() => {
     filesRef.current = files;
-  }, [files]);
+    recordsRef.current = records;
+  }, [files, records]);
 
   // Restore session from IndexedDB on mount
   useEffect(() => {
     let active = true;
-    loadSessionState().then((saved) => {
+    Promise.all([loadSessionState(), listStoredFileIds()]).then(([saved, storedIds]) => {
       if (!active) return;
       if (saved) {
         // Any interrupted in-progress items from prior tab close become failed/re-runnable
-        const restoredFiles = saved.files.map((f) =>
-          f.status === "queued" || f.status === "reading" || f.status === "ocr"
+        const restoredFiles = saved.files.map((f) => ({
+          ...f,
+          fileStored: storedIds.has(f.id),
+          ...(f.status === "queued" || f.status === "reading" || f.status === "ocr"
             ? {
-                ...f,
                 status: "failed" as const,
                 error: "Interrupted before completion. Click Re-process to retry.",
               }
-            : f
-        );
+            : {}),
+        }));
         setFiles(restoredFiles);
         setRecords(saved.records);
       }
@@ -95,7 +106,9 @@ export function useCertProcessor() {
             )
           );
 
-          const { pages, totalPages, warning } = await extractPagesFromPdfBuffer(
+          const { pages, records: extracted, totalPages, warning } = await processPdf(
+            fileId,
+            fileName,
             buffer,
             (prog) => {
               setFiles((prev) =>
@@ -114,11 +127,11 @@ export function useCertProcessor() {
           );
 
           const pageModes: Record<number, ExtractionMode> = {};
+          const debugPageText: Record<number, string> = {};
           for (const p of pages) {
             pageModes[p.pageNumber] = p.mode;
+            debugPageText[p.pageNumber] = p.rawText;
           }
-
-          const extracted = extractCertificatesFromPages(fileId, fileName, pages);
 
           setRecords((prev) => [
             ...prev.filter((r) => r.fileId !== fileId),
@@ -134,6 +147,7 @@ export function useCertProcessor() {
                     totalPages,
                     currentPage: totalPages,
                     pageModes,
+                    debugPageText,
                     warning,
                   }
                 : f
@@ -160,9 +174,11 @@ export function useCertProcessor() {
       setUploadNotice(null);
 
       const warnings: string[] = [];
-      const existingKeys = new Set(
-        filesRef.current.map((f) => `${f.fileName.toLowerCase()}::${f.fileSize}`)
+      const keyOf = (name: string, size: number) => `${name.toLowerCase()}::${size}`;
+      const existing = new Map(
+        filesRef.current.map((f) => [keyOf(f.fileName, f.fileSize), f])
       );
+      const existingKeys = new Set(existing.keys());
 
       const acceptedItems: ProcessedFileItem[] = [];
       const jobs: QueuedJob[] = [];
@@ -184,7 +200,24 @@ export function useCertProcessor() {
           continue;
         }
 
-        const key = `${file.name.toLowerCase()}::${file.size}`;
+        const key = keyOf(file.name, file.size);
+        const previous = existing.get(key);
+        if (previous && previous.fileStored === false) {
+          // Uploading again brings back a missing original without losing edits.
+          if ((await savePdfBlob(previous.id, file)) === "ok") {
+            setFiles((prev) =>
+              prev.map((f) => (f.id === previous.id ? { ...f, fileStored: true } : f))
+            );
+            if (!recordsRef.current.some((r) => r.fileId === previous.id)) {
+              jobs.push({
+                fileId: previous.id,
+                fileName: file.name,
+                buffer: await file.arrayBuffer(),
+              });
+            }
+            continue;
+          }
+        }
         if (existingKeys.has(key)) {
           warnings.push(`"${file.name}" is already in the list (duplicate skipped).`);
           continue;
@@ -193,7 +226,14 @@ export function useCertProcessor() {
 
         const buffer = await file.arrayBuffer();
         const fileId = makeId("file");
-        await savePdfBuffer(fileId, buffer);
+        const saved = await savePdfBlob(fileId, file);
+        if (saved !== "ok") {
+          warnings.push(
+            saved === "full"
+              ? `Browser storage is full, so the original of "${file.name}" was not kept and cannot be downloaded later. Use Clear all to free space.`
+              : `The original of "${file.name}" could not be stored in this browser and cannot be downloaded later.`
+          );
+        }
 
         acceptedItems.push({
           id: fileId,
@@ -201,6 +241,7 @@ export function useCertProcessor() {
           fileSize: file.size,
           status: "queued",
           addedAt: Date.now(),
+          fileStored: saved === "ok",
         });
         jobs.push({ fileId, fileName: file.name, buffer });
       }
@@ -211,6 +252,9 @@ export function useCertProcessor() {
 
       if (acceptedItems.length > 0) {
         setFiles((prev) => [...prev, ...acceptedItems]);
+      }
+      if (jobs.length > 0) {
+        warmUpOcr();
         queueRef.current.push(...jobs);
         void processNextInQueue();
       }
@@ -309,7 +353,51 @@ export function useCertProcessor() {
   );
 
   const deleteRecord = useCallback((recordId: string) => {
+    const target = recordsRef.current.find((r) => r.id === recordId);
     setRecords((prev) => prev.filter((r) => r.id !== recordId));
+    if (!target) return;
+    const stillUsed = recordsRef.current.some(
+      (r) => r.id !== recordId && r.fileId === target.fileId
+    );
+    if (!stillUsed) {
+      void deletePdf(target.fileId);
+      setFiles((prev) =>
+        prev.map((f) => (f.id === target.fileId ? { ...f, fileStored: false } : f))
+      );
+    }
+  }, []);
+
+  const downloadSource = useCallback(async (fileId: string, fileName: string) => {
+    if (await downloadSourcePdf(fileId, fileName)) return;
+    setUploadNotice(FILE_UNAVAILABLE_MESSAGE);
+    setFiles((prev) =>
+      prev.map((f) => (f.id === fileId ? { ...f, fileStored: false } : f))
+    );
+  }, []);
+
+  const downloadAll = useCallback(async () => {
+    const stored = filesRef.current.filter((f) => f.fileStored !== false);
+    const missing = await downloadAllAsZip(stored);
+    if (missing > 0) {
+      setUploadNotice(
+        `${missing} original file(s) are no longer available and are not in the ZIP.`
+      );
+    }
+  }, []);
+
+  const downloadPages = useCallback(async (record: CertificateRecord) => {
+    const result = await downloadPageRange(
+      record.fileId,
+      record.fileName,
+      record.pageNumber,
+      record.pageEndNumber ?? record.pageNumber
+    );
+    if (result === "missing") setUploadNotice(FILE_UNAVAILABLE_MESSAGE);
+    if (result === "failed") {
+      setUploadNotice(
+        `"${record.fileName}" is protected or damaged and cannot be split. Download the full file instead.`
+      );
+    }
   }, []);
 
   const clearAll = useCallback(async () => {
@@ -332,6 +420,9 @@ export function useCertProcessor() {
     reprocessFile,
     updateRecordField,
     deleteRecord,
+    downloadSource,
+    downloadAll,
+    downloadPages,
     clearAll,
   };
 }

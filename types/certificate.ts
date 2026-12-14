@@ -2,7 +2,12 @@ export type ConfidenceLevel = "High" | "Medium" | "Low";
 
 export type ExtractionMode = "text" | "ocr";
 
-export type CertificateStatus = "Valid" | "Expiring Soon" | "Expired" | "Unknown";
+export type CertificateStatus =
+  | "Valid"
+  | "Expiring Soon"
+  | "Expired"
+  | "No Expiry"
+  | "Unknown";
 
 export type CertificateFieldKey =
   | "certificateName"
@@ -25,6 +30,10 @@ export interface ExtractedField {
   edited: boolean;
   box?: NormalizedBox;
   originalValue?: string;
+  /** Which rule picked the value (developer debug view). */
+  rule?: string;
+  /** Short remark shown next to the value. */
+  note?: string;
 }
 
 export interface CertificateRecord {
@@ -38,6 +47,8 @@ export interface CertificateRecord {
   certificateNo: ExtractedField;
   issuedDate: ExtractedField;
   expiryDate: ExtractedField;
+  /** Ship identifier (Official No / distinctive letters). Never a certificate number. */
+  vesselId?: string;
   createdAt: number;
 }
 
@@ -59,6 +70,10 @@ export interface ProcessedFileItem {
   warning?: string;
   error?: string;
   addedAt: number;
+  /** False when the original PDF could not be kept in browser storage. */
+  fileStored?: boolean;
+  /** Per-page text, for the developer debug view. */
+  debugPageText?: Record<number, string>;
 }
 
 export interface PageWordToken {
@@ -68,6 +83,10 @@ export interface PageWordToken {
   w: number;
   h: number;
   fontSize: number;
+  /** Set for words added by OCR to a text page. */
+  ocr?: boolean;
+  /** Tesseract word confidence, 0-100. */
+  ocrConfidence?: number;
 }
 
 export interface ExtractedPageContent {
@@ -92,4 +111,4 @@ export type SortDirection = "asc" | "desc";
 
 export type ViewMode = "table" | "text";
 
-export type StatusFilter = "all" | CertificateStatus;
+export type StatusFilter = "all" | "review" | CertificateStatus;
